@@ -1,0 +1,134 @@
+<html>
+<head>
+    <title>Student App</title>
+</head>
+<body>
+    <h1>Student Record Management</h1>
+
+    <form id="studentForm">
+        <input type="text" id="name" placeholder="Name" required>
+        <input type="text" id="rollNumber" placeholder="Roll Number" required>
+        <input type="text" id="branch" placeholder="Branch">
+        <input type="number" id="marks" placeholder="Marks" min="0" max="100">
+        <button type="submit">Add Student</button>
+    </form>
+
+    <p id="message"></p>
+
+    <h2>Students</h2>
+    <ul id="studentList"></ul>
+
+    <script>
+        const studentForm = document.getElementById("studentForm");
+        const studentList = document.getElementById("studentList");
+        const message = document.getElementById("message");
+
+        async function loadStudents() {
+            const response = await fetch("/api/students");
+            const students = await response.json();
+
+            studentList.innerHTML = "";
+
+            students.forEach((student) => {
+                const listItem = document.createElement("li");
+                listItem.innerHTML = `
+                    <strong>${student.name}</strong>
+                    - ${student.rollNumber}
+                    - ${student.branch || "N/A"}
+                    - <input type="number" min="0" max="100" value="${student.marks ?? ""}" data-id="${student._id}" class="marks-input" disabled>
+                    <button data-edit-id="${student._id}">Update Marks</button>
+                    <button data-id="${student._id}">Delete</button>
+                `;
+                studentList.appendChild(listItem);
+            });
+        }
+
+        studentForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const studentData = {
+                name: document.getElementById("name").value,
+                rollNumber: document.getElementById("rollNumber").value,
+                branch: document.getElementById("branch").value,
+                marks: document.getElementById("marks").value ? Number(document.getElementById("marks").value) : undefined,
+            };
+
+            const response = await fetch("/api/students", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(studentData),
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                message.textContent = result.message || "Failed to add student";
+                return;
+            }
+
+            message.textContent = "Student added successfully";
+            studentForm.reset();
+            loadStudents();
+        });
+
+        studentList.addEventListener("click", async (event) => {
+            if (event.target.tagName !== "BUTTON") {
+                return;
+            }
+
+            if (event.target.dataset.editId) {
+                const studentId = event.target.dataset.editId;
+                const marksInput = document.querySelector(`.marks-input[data-id="${studentId}"]`);
+
+                if (event.target.dataset.mode !== "editing") {
+                    marksInput.disabled = false;
+                    marksInput.focus();
+                    event.target.dataset.mode = "editing";
+                    event.target.textContent = "Save Marks";
+                    message.textContent = "You can now edit marks";
+                    return;
+                }
+
+                const marks = marksInput.value === "" ? undefined : Number(marksInput.value);
+
+                const studentResponse = await fetch(`/api/students/${studentId}`);
+                const student = await studentResponse.json();
+
+                const response = await fetch(`/api/students/${studentId}`, {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        name: student.name,
+                        rollNumber: student.rollNumber,
+                        branch: student.branch,
+                        marks,
+                    }),
+                });
+
+                const result = await response.json();
+                message.textContent = response.ok
+                    ? "Marks updated successfully"
+                    : (result.message || "Failed to update marks");
+
+                loadStudents();
+                return;
+            }
+
+            const studentId = event.target.dataset.id;
+
+            await fetch(`/api/students/${studentId}`, {
+                method: "DELETE",
+            });
+
+            message.textContent = "Student deleted successfully";
+            loadStudents();
+        });
+
+        loadStudents();
+    </script>
+</body>
+</html>
